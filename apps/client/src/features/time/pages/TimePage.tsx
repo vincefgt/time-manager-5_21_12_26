@@ -95,10 +95,16 @@ export function TimePage() {
       .flatMap((team) => team.memberIds),
   );
   const users = canPickEmployee
-    ? directory.filter((user) => memberIds.has(user.id))
+    ? directory.filter((user) =>
+        currentUser?.role === 'admin' ||
+        user.id === currentUser?.id ||
+        memberIds.has(user.id),
+      )
     : currentUser ? [currentUser] : [];
   const selectedId = canPickEmployee
-    ? (pickedId && users.some((user) => user.id === pickedId) ? pickedId : users[0]?.id)
+    ? (pickedId && users.some((user) => user.id === pickedId)
+        ? pickedId
+        : currentUser?.id ?? users[0]?.id)
     : currentUser?.id;
   const entriesQuery = useTimeEntries(selectedId, period.from, period.to);
   const dailyQuery = useDaily(selectedId, period.from, period.to);
