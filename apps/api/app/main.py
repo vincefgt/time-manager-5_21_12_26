@@ -1,12 +1,9 @@
 """FastAPI application entry point."""
 
-import logging
 import os
 from typing import Any
-import psycopg
-from fastapi import (Depends,FastAPI,HTTPException,)
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from psycopg import sql
 from app.dependencies import get_current_user
 from app.routers.users_routers import UserResponse, router as users_router
 from app.routers.register import router as register_router
