@@ -49,12 +49,23 @@ export function EmployeeDrawer({
   const navigate = useNavigate();
   const { data: teams = [] } = useTeams();
   const team = teams.find((item) => item.id === user?.teamId);
-  const today = new Date();
-  const fromDate = new Date(today);
-  fromDate.setDate(today.getDate() - 6);
+  const parisParts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Europe/Paris',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const part = (type: string) =>
+    parisParts.find((item) => item.type === type)!.value;
+  const to = `${part('year')}-${part('month')}-${part('day')}`;
+  const fromDate = new Date(`${to}T00:00:00Z`);
+  fromDate.setUTCDate(fromDate.getUTCDate() - 6);
   const from = fromDate.toISOString().slice(0, 10);
-  const to = today.toISOString().slice(0, 10);
-  const hours = useDaily(user?.id, from, to);
+  const weekStart = new Date(`${to}T00:00:00Z`);
+  weekStart.setUTCDate(
+    weekStart.getUTCDate() - ((weekStart.getUTCDay() + 6) % 7),
+  );
+  const hours = useDaily(user?.id, weekStart.toISOString().slice(0, 10), to);
   const entries = useTimeEntries(user?.id, from, to);
   const hoursLoading = hours.isPending || hours.isPlaceholderData;
   const entriesLoading = entries.isPending || entries.isPlaceholderData;
