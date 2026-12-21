@@ -84,7 +84,16 @@ export function TimePage() {
   // Un employé ne consulte que ses propres pointages.
   const canPickEmployee = currentUser ? isManagerRole(currentUser.role) : false;
   const { data: teams = [], isLoading: teamsLoading } = useTeams(canPickEmployee);
-  const memberIds = new Set(teams.flatMap((team) => team.memberIds));
+  const memberIds = new Set(
+    teams
+      .filter(
+        (team) =>
+          currentUser?.role === 'admin' ||
+          team.managerId === currentUser?.id ||
+          team.managerIds.includes(currentUser?.id ?? ''),
+      )
+      .flatMap((team) => team.memberIds),
+  );
   const users = canPickEmployee
     ? directory.filter((user) => memberIds.has(user.id))
     : currentUser ? [currentUser] : [];
