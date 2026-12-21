@@ -213,7 +213,7 @@ def update_with_members(
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
             cursor.execute(
-                "SELECT id_team FROM public.team WHERE id_team=%s FOR UPDATE",
+                "SELECT id_team FROM public.team WHERE id_team=%s AND archived_at IS NULL FOR UPDATE",
                 (team_id,),
             )
             if cursor.fetchone() is None:
