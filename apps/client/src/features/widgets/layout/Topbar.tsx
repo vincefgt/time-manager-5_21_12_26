@@ -35,9 +35,6 @@ import {
 } from '@/features/absence/lib/dates';
 import type { AbsenceOverview } from '@/features/absence/types';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
-import { useLocation } from 'react-router-dom';
-import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
-import { isManagerRole } from '@/features/users/lib/names';
 import { SearchModal } from '@/features/search/components/SearchDialog';
 import { isManagerRole } from '@/features/users/lib/names';
 import { ThemeToggle } from '@/theme/ThemeToggle';
