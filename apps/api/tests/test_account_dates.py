@@ -36,6 +36,11 @@ def test_password_dates_follow_password_changes(monkeypatch):
             first_name TEXT, last_name TEXT, email TEXT, password_hash TEXT,
             password_set_at TIMESTAMPTZ, role TEXT, phone TEXT,
             creat_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP, desactive_at TIMESTAMPTZ)''')
+        connection.execute('''CREATE TEMP TABLE contract (
+            id_contract INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            id_user INTEGER NOT NULL REFERENCES users(id_user),
+            start_date DATE NOT NULL, end_date DATE,
+            weekly_hours NUMERIC NOT NULL)''')
         monkeypatch.setattr(repository, 'get_connection', lambda: nullcontext(connection))
         user = repository.create(first_name='Marie', last_name='Dupont', email='marie@example.com', password_hash='initial')
         assert user['creat_at'] is not None
