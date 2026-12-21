@@ -25,7 +25,7 @@ PUBLIC_COLUMNS = sql.SQL(
 # Active contract wins; the same date and tie-break rules are used by the time API.
 READ_COLUMNS = sql.SQL(
     "users.id_user, users.first_name, users.last_name, users.email, "
-    "users.role, users.phone, users.creat_at, users.desactive_at, "
+    "users.role, users.phone, users.creat_at, users.desactive_at, users.password_set_at, "
     "(SELECT c.weekly_hours FROM contract c WHERE c.id_user = users.id_user "
     "AND c.start_date <= CURRENT_DATE "
     "AND (c.end_date IS NULL OR c.end_date >= CURRENT_DATE) "

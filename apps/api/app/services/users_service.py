@@ -54,6 +54,7 @@ def create_employee(
     email: str,
     role: str = "employe",
     phone: str | None = None,
+    contract_weekly_hours: int = 35,
 ) -> tuple[dict, bool]:
     """Crée un compte et envoie le lien pour choisir le mot de passe.
 
@@ -67,6 +68,7 @@ def create_employee(
         password=generate_temporary_password(),
         role=role,
         phone=phone,
+        contract_weekly_hours=contract_weekly_hours,
     )
     token = create_reset_token(user_id=user["id_user"])
     try:

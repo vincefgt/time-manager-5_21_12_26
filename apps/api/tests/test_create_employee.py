@@ -65,13 +65,39 @@ def test_endpoint_does_not_need_password_and_returns_email_sent():
     }
     with patch("app.dependencies.get_user_by_id", return_value=MANAGER), patch(
         "app.routers.users_routers.get_user_by_id", return_value=MANAGER
-    ), patch("app.routers.users_routers.create_employee", return_value=(full, False)):
+    ), patch("app.routers.users_routers.create_employee", return_value=(full, False)) as create:
         response = client.post("/api/addUsers", json=PAYLOAD, headers=headers)
 
     assert response.status_code == 201
     body = response.json()
     assert body["email_sent"] is False
     assert "password" not in body and "password_hash" not in body
+    assert create.call_args.kwargs["contract_weekly_hours"] == 35
+
+
+def test_endpoint_passes_contract_hours_to_service():
+    headers = {"Authorization": "Bearer " + create_access_token({"sub": "2"})}
+    full = {**CREATED, "last_name": "Dupont", "role": "employe"}
+    with patch("app.dependencies.get_user_by_id", return_value=MANAGER), patch(
+        "app.routers.users_routers.create_employee", return_value=(full, True)
+    ) as create:
+        response = client.post(
+            "/api/addUsers",
+            json={**PAYLOAD, "contract_weekly_hours": 20},
+            headers=headers,
+        )
+    assert response.status_code == 201
+    assert create.call_args.kwargs["contract_weekly_hours"] == 20
+
+
+def test_create_employee_passes_contract_hours_to_create_user():
+    with patch(f"{SVC}.create_user", return_value=CREATED) as create, patch(
+        f"{SVC}.create_reset_token", return_value="tok"
+    ), patch(f"{SVC}.build_reset_url", return_value="http://front/reset"), patch(
+        f"{SVC}.send_account_created_email", return_value=True
+    ):
+        service.create_employee(**PAYLOAD, contract_weekly_hours=20)
+    assert create.call_args.kwargs["contract_weekly_hours"] == 20
 
 
 def test_endpoint_duplicate_email_returns_409():

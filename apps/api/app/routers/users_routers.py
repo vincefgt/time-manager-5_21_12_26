@@ -29,6 +29,7 @@ class EmployeeCreate(BaseModel):
     email: str
     role: str = "employe"
     phone: str | None = None
+    contract_weekly_hours: Literal[35, 20, 30, 25] = 35
 
 
 class UserResponse(BaseModel):

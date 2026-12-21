@@ -336,9 +336,10 @@ def test_users_create_hash_not_returned(db, sql_text):
 def test_users_update_hash_not_returned(db, sql_text):
     users = db.load("users_repository")
     users.update(42, password_hash="HASH_TEST_NON_UTILISABLE", role="employe")
-    assert db.cursor.execute.call_args_list[0].args[1] == (
-        "HASH_TEST_NON_UTILISABLE", "employe", 42,
-    )
+    password_hash, role, password_set_at, user_id = db.cursor.execute.call_args_list[0].args[1]
+    assert (password_hash, role, user_id) == ("HASH_TEST_NON_UTILISABLE", "employe", 42)
+    assert isinstance(password_set_at, datetime)
+    assert password_set_at.tzinfo == timezone.utc
     assert_public_projection(sql_text(db, 0))
     assert_public_projection(sql_text(db))
 
