@@ -36,9 +36,11 @@ export function UsersPage() {
   const { data: directory = [], isPending: usersLoading } = useUsers();
   const { data: teams = [], isLoading: teamsLoading } = useTeams(canManage);
   const memberIds = new Set(teams.flatMap((team) => team.memberIds));
-  const users = canManage
-    ? directory.filter((user) => memberIds.has(user.id))
-    : [];
+  const users = currentUser?.role === 'admin'
+    ? directory
+    : canManage
+      ? directory.filter((user) => memberIds.has(user.id))
+      : [];
   const isLoading = currentUserLoading || usersLoading || teamsLoading;
 
   const filtered = useMemo(() => {
