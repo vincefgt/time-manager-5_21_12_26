@@ -39,6 +39,7 @@ def microsoft_login():
     auth_url = microsoft_app.get_authorization_request_url(
         SCOPES,
         redirect_uri=REDIRECT_URI,
+        prompt="select_account",
     )
 
     return RedirectResponse(auth_url)
@@ -108,5 +109,6 @@ def callback(request: Request):
         }
     )
     return RedirectResponse(
-        f"http://localhost:{CLIENT_PORT}/auth/callback#token={jwt_token}"
+        (os.getenv("FRONTEND_URL") or f"http://localhost:{CLIENT_PORT}").rstrip("/")
+        + f"/auth/callback#token={jwt_token}"
     )

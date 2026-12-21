@@ -1,6 +1,7 @@
 import {
   Bars,
   Bell,
+  Calendar,
   CircleCheck,
   Clock,
   Magnifier,
@@ -16,11 +17,48 @@ import {
   Kbd,
   Label,
 } from '@heroui/react';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  absenceQueryKeys,
+  fetchAbsences,
+} from '@/features/absence/api/absenceApi';
+import {
+  useValidationRequests,
+  validationRows,
+} from '@/features/absence/hooks/useValidations';
+import {
+  nextWeekStart,
+  weekdayCount,
+  weekStart,
+} from '@/features/absence/lib/dates';
+import type { AbsenceOverview } from '@/features/absence/types';
+import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
 import { SearchModal } from '@/features/search/components/SearchDialog';
+import { isManagerRole } from '@/features/users/lib/names';
 import { ThemeToggle } from '@/theme/ThemeToggle';
-import { pageTitles } from './nav';
+import { appPath, pageTitles } from './nav';
+
+const STATIC_UNREAD = 3;
+
+function homeOfficeToChoose(
+  overview: AbsenceOverview | undefined,
+  week: string,
+): number {
+  if (
+    !overview?.has_contract ||
+    overview.home_office !== 'Y' ||
+    overview.day_week <= 0
+  ) {
+    return 0;
+  }
+  const selected = weekdayCount(
+    overview.home_office_days.map((day) => day.date),
+    (iso) => weekStart(iso) === week,
+  );
+  return Math.max(0, overview.day_week - selected);
+}
 
 interface TopbarProps {
   onOpenMenu: () => void;
@@ -28,10 +66,40 @@ interface TopbarProps {
 
 export function Topbar({ onOpenMenu }: TopbarProps) {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { data: currentUser } = useCurrentUser();
+  const canSearch = currentUser ? isManagerRole(currentUser.role) : false;
   const title = pageTitles[pathname] ?? 'Page';
   const [isOpen, setIsOpen] = useState(false);
+  const session = useCurrentUser();
+  const manager = Boolean(session.data && isManagerRole(session.data.role));
+  const year = new Date().getFullYear();
+  const validationQueries = useValidationRequests([year, year + 1], manager);
+  const pendingRequests = validationRows(validationQueries);
+  const pendingCount =
+    pendingRequests.homeOffice.filter((row) => row.validated_by == null).length +
+    pendingRequests.holidays.filter((row) => row.validated_by == null).length;
+  const nextWeek = nextWeekStart();
+  const nextWeekYear = Number(nextWeek.slice(0, 4));
+  const nextWeekAbsences = useQuery({
+    queryKey: absenceQueryKeys.year(nextWeekYear),
+    queryFn: () => fetchAbsences(nextWeekYear),
+    enabled: Boolean(session.data),
+  });
+  const homeToChoose = homeOfficeToChoose(nextWeekAbsences.data, nextWeek);
+  const unread =
+    STATIC_UNREAD + (pendingCount > 0 ? 1 : 0) + (homeToChoose > 0 ? 1 : 0);
+  const homeLabel =
+    homeToChoose === 1
+      ? '1 jour de télétravail à choisir'
+      : `${homeToChoose} jours de télétravail à choisir`;
+  const validationLabel =
+    pendingCount === 1
+      ? '1 demande à valider'
+      : `${pendingCount} demandes à valider`;
 
   useEffect(() => {
+    if (!canSearch) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
@@ -40,7 +108,7 @@ export function Topbar({ onOpenMenu }: TopbarProps) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [canSearch]);
 
   return (
     <>
@@ -63,21 +131,23 @@ export function Topbar({ onOpenMenu }: TopbarProps) {
         <p className='truncate text-sm font-semibold sm:hidden'>{title}</p>
 
         <div className='ml-auto flex items-center gap-1.5'>
-          <button
-            aria-label='Ouvrir la recherche'
-            className='hidden h-9 w-72 cursor-pointer items-center gap-2 rounded-lg border border-transparent bg-default px-3 text-left text-sm text-muted transition-colors hover:bg-default/80 md:flex'
-            type='button'
-            onClick={() => setIsOpen(true)}
-          >
-            <Magnifier className='size-4 shrink-0' />
-            <span className='min-w-0 flex-1 truncate'>
-              Rechercher un employé, une équipe…
-            </span>
-            <Kbd className='shrink-0' variant='light'>
-              <Kbd.Abbr keyValue='command' />
-              <Kbd.Content>K</Kbd.Content>
-            </Kbd>
-          </button>
+          {canSearch ? (
+            <button
+              aria-label='Ouvrir la recherche'
+              className='hidden h-9 w-72 cursor-pointer items-center gap-2 rounded-lg border border-transparent bg-default px-3 text-left text-sm text-muted transition-colors hover:bg-default/80 md:flex'
+              type='button'
+              onClick={() => setIsOpen(true)}
+            >
+              <Magnifier className='size-4 shrink-0' />
+              <span className='min-w-0 flex-1 truncate'>
+                Rechercher un employé, une équipe…
+              </span>
+              <Kbd className='shrink-0' variant='light'>
+                <Kbd.Abbr keyValue='command' />
+                <Kbd.Content>K</Kbd.Content>
+              </Kbd>
+            </button>
+          ) : null}
 
           <ThemeToggle />
 
@@ -85,20 +155,45 @@ export function Topbar({ onOpenMenu }: TopbarProps) {
             <Badge.Anchor>
               <Button
                 isIconOnly
-                aria-label='Notifications (3 non lues)'
+                aria-label={`Notifications (${unread} non lues)`}
                 size='sm'
                 variant='ghost'
               >
                 <Bell />
               </Button>
               <Badge color='danger' size='sm'>
-                3
+                {unread}
               </Badge>
             </Badge.Anchor>
             <Dropdown.Popover className='min-w-[320px]'>
-              <Dropdown.Menu aria-label='Notifications'>
+              <Dropdown.Menu
+                aria-label='Notifications'
+                onAction={(key) => {
+                  if (key === 'validation' || key === 'home-next-week') {
+                    navigate(appPath('/absence'));
+                  }
+                }}
+              >
                 <Dropdown.Section>
                   <Header>Notifications</Header>
+                  {pendingCount > 0 ? (
+                    <Dropdown.Item id='validation' textValue={validationLabel}>
+                      <CircleCheck className='mt-0.5 size-4 shrink-0 text-accent' />
+                      <div className='flex flex-col'>
+                        <Label>{validationLabel}</Label>
+                        <Description>Télétravail et congés de l'équipe</Description>
+                      </div>
+                    </Dropdown.Item>
+                  ) : null}
+                  {homeToChoose > 0 ? (
+                    <Dropdown.Item id='home-next-week' textValue={homeLabel}>
+                      <Calendar className='mt-0.5 size-4 shrink-0 text-accent' />
+                      <div className='flex flex-col'>
+                        <Label>{homeLabel}</Label>
+                        <Description>Semaine prochaine</Description>
+                      </div>
+                    </Dropdown.Item>
+                  ) : null}
                   <Dropdown.Item id='n1' textValue='Retard détecté'>
                     <TriangleExclamation className='mt-0.5 size-4 shrink-0 text-warning' />
                     <div className='flex flex-col'>
@@ -130,7 +225,9 @@ export function Topbar({ onOpenMenu }: TopbarProps) {
           </Dropdown>
         </div>
       </header>
-      <SearchModal isOpen={isOpen} onOpenChange={setIsOpen} />
+      {canSearch && isOpen ? (
+        <SearchModal isOpen={isOpen} onOpenChange={setIsOpen} />
+      ) : null}
     </>
   );
 }
