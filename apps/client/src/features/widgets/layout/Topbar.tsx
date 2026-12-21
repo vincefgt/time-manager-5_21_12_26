@@ -35,6 +35,9 @@ import {
 } from '@/features/absence/lib/dates';
 import type { AbsenceOverview } from '@/features/absence/types';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
+import { useLocation } from 'react-router-dom';
+import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
+import { isManagerRole } from '@/features/users/lib/names';
 import { SearchModal } from '@/features/search/components/SearchDialog';
 import { isManagerRole } from '@/features/users/lib/names';
 import { ThemeToggle } from '@/theme/ThemeToggle';
@@ -67,6 +70,8 @@ interface TopbarProps {
 export function Topbar({ onOpenMenu }: TopbarProps) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const { data: currentUser } = useCurrentUser();
+  const canSearch = currentUser ? isManagerRole(currentUser.role) : false;
   const title = pageTitles[pathname] ?? 'Page';
   const [isOpen, setIsOpen] = useState(false);
   const session = useCurrentUser();
@@ -97,6 +102,7 @@ export function Topbar({ onOpenMenu }: TopbarProps) {
       : `${pendingCount} demandes à valider`;
 
   useEffect(() => {
+    if (!canSearch) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
@@ -105,7 +111,7 @@ export function Topbar({ onOpenMenu }: TopbarProps) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [canSearch]);
 
   return (
     <>
@@ -128,21 +134,23 @@ export function Topbar({ onOpenMenu }: TopbarProps) {
         <p className='truncate text-sm font-semibold sm:hidden'>{title}</p>
 
         <div className='ml-auto flex items-center gap-1.5'>
-          <button
-            aria-label='Ouvrir la recherche'
-            className='hidden h-9 w-72 cursor-pointer items-center gap-2 rounded-lg border border-transparent bg-default px-3 text-left text-sm text-muted transition-colors hover:bg-default/80 md:flex'
-            type='button'
-            onClick={() => setIsOpen(true)}
-          >
-            <Magnifier className='size-4 shrink-0' />
-            <span className='min-w-0 flex-1 truncate'>
-              Rechercher un employé, une équipe…
-            </span>
-            <Kbd className='shrink-0' variant='light'>
-              <Kbd.Abbr keyValue='command' />
-              <Kbd.Content>K</Kbd.Content>
-            </Kbd>
-          </button>
+          {canSearch ? (
+            <button
+              aria-label='Ouvrir la recherche'
+              className='hidden h-9 w-72 cursor-pointer items-center gap-2 rounded-lg border border-transparent bg-default px-3 text-left text-sm text-muted transition-colors hover:bg-default/80 md:flex'
+              type='button'
+              onClick={() => setIsOpen(true)}
+            >
+              <Magnifier className='size-4 shrink-0' />
+              <span className='min-w-0 flex-1 truncate'>
+                Rechercher un employé, une équipe…
+              </span>
+              <Kbd className='shrink-0' variant='light'>
+                <Kbd.Abbr keyValue='command' />
+                <Kbd.Content>K</Kbd.Content>
+              </Kbd>
+            </button>
+          ) : null}
 
           <ThemeToggle />
 
@@ -220,7 +228,9 @@ export function Topbar({ onOpenMenu }: TopbarProps) {
           </Dropdown>
         </div>
       </header>
-      <SearchModal isOpen={isOpen} onOpenChange={setIsOpen} />
+      {canSearch && isOpen ? (
+        <SearchModal isOpen={isOpen} onOpenChange={setIsOpen} />
+      ) : null}
     </>
   );
 }

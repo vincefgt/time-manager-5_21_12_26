@@ -1,3 +1,16 @@
+import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
+import { EntriesTable } from '@/features/time/components/EntriesTable';
+import { OvertimeCard } from '@/features/time/components/OvertimeCard';
+import { useTimePageData } from '@/features/time/hooks/useTimePageData';
+import { useTeams } from '@/features/teams/hooks/useTeams';
+import { useUsers } from '@/features/users/hooks/useUsers';
+import { fullName, isManagerRole } from '@/features/users/lib/names';
+import { ChartSkeleton } from '@/shared/charts/ChartSkeleton';
+import { HoursBarChart } from '@/shared/charts/HoursBarChart';
+import { formatDecimal, formatHours } from '@/shared/lib/format';
+import { PageHeader } from '@/shared/ui/PageHeader';
+import { SkeletonSwap } from '@/shared/ui/SkeletonSwap';
+import { StatCard, StatCardSkeleton } from '@/shared/ui/StatCard';
 import {
   ArrowDownToLine,
   Calendar,
@@ -19,24 +32,14 @@ import {
   Tabs,
 } from '@heroui/react';
 import { sileo } from 'sileo';
-import { useState } from 'react';
+import { ApiError } from '@/shared/api/client';
 import {
-  useTimeEntries,
-  useUserHours,
-  useWeeklySummary,
-} from '@/data/mockQueries';
-import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
-import { useUsers } from '@/features/users/hooks/useUsers';
-import { fullName, isManagerRole } from '@/features/users/lib/names';
-import { EntriesTable } from '@/features/time/components/EntriesTable';
-import { WEEKLY_TARGET_HOURS } from '@/features/time/constants/weeklyRows';
-import { ChartSkeleton } from '@/shared/charts/ChartSkeleton';
-import { HoursBarChart } from '@/shared/charts/HoursBarChart';
-import { formatDecimal, formatHours } from '@/shared/lib/format';
-import { DemoBadge } from '@/shared/ui/DemoBadge';
-import { PageHeader } from '@/shared/ui/PageHeader';
-import { SkeletonSwap } from '@/shared/ui/SkeletonSwap';
-import { StatCard, StatCardSkeleton } from '@/shared/ui/StatCard';
+  getLocalTimeZone,
+  startOfMonth,
+  today,
+} from '@internationalized/date';
+import { useState } from 'react';
+import { CURRENT_PERIODS, getPeriodRange, PERIOD_PRESETS } from '@/features/time/lib/periodPresets';
 
 const statsGridClassName =
   'grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 3xl:gap-5 4xl:gap-6';
@@ -51,40 +54,88 @@ interface WeeklySummaryRow {
 
 export function TimePage() {
   const [tab, setTab] = useState('daily');
+  const [preset, setPreset] = useState('this-month');
   const [pickedId, setPickedId] = useState<string | null>(null);
+  const [range, setRange] = useState(() => {
+    const now = today(getLocalTimeZone());
+    return { start: startOfMonth(now), end: now };
+  });
+  const from = range.start.toString();
+  const to = range.end.toString();
 
   const { data: currentUser } = useCurrentUser();
-  const { data: users = [], isPending: usersLoading } = useUsers();
   // Un employé ne consulte que ses propres pointages.
   const canPickEmployee = currentUser ? isManagerRole(currentUser.role) : false;
-  const selectedId = (canPickEmployee ? pickedId : null) ?? currentUser?.id;
-  const entriesQuery = useTimeEntries(selectedId);
-  const hoursQuery = useUserHours(selectedId);
-  const weeklyQuery = useWeeklySummary(selectedId);
+  const { data: directory = [], isLoading: usersLoading, error: usersError } = useUsers(canPickEmployee);
+  const { data: teams = [], isLoading: teamsLoading, error: teamsError } = useTeams(canPickEmployee);
+  const teamMemberIds = new Set(teams.flatMap((team) => team.memberIds));
+  const users = canPickEmployee
+    ? directory.filter((user) => teamMemberIds.has(user.id))
+    : currentUser ? [currentUser] : [];
+  const selectedId = canPickEmployee
+    ? (pickedId && users.some((user) => user.id === pickedId) ? pickedId : users[0]?.id)
+    : currentUser?.id;
+  const { entriesQuery, hoursQuery, weeklyQuery, summaryQuery } = useTimePageData(selectedId, from, to);
+  const error = entriesQuery.error ?? hoursQuery.error ?? weeklyQuery.error ?? summaryQuery.error
+    ?? (canPickEmployee ? usersError ?? teamsError : null);
 
   const entries = entriesQuery.data ?? [];
-  const weeklyRows = weeklyQuery.data ?? [];
+  const weeklyRows = (weeklyQuery.data ?? []) as WeeklySummaryRow[];
+  const dailyHours = (hoursQuery.data ?? []).map((day) => {
+    const sessions = entries.filter((entry) => entry.date === day.date)
+      .sort((a, b) => (a.arrival ?? '').localeCompare(b.arrival ?? ''));
+    const status = sessions.some((entry) => entry.status === 'late')
+      ? 'late' as const
+      : sessions.some((entry) => entry.status === 'overtime')
+        ? 'overtime' as const
+        : undefined;
+    const lateMinutes = Math.max(0, ...sessions.map((entry) => entry.lateMinutes ?? 0));
+    const sessionTime = sessions.map((entry) =>
+      `${entry.arrival ?? '—'}–${entry.departure ?? 'en cours'}`,
+    ).join(' · ');
+    return { ...day, status, lateMinutes, sessionTime };
+  });
   const dimmed = (isPlaceholderData: boolean) =>
     `transition-opacity duration-300 ${isPlaceholderData ? 'opacity-50' : 'opacity-100'}`;
 
   const person = users.find((u) => u.id === selectedId);
-  const total = entries.reduce((sum, e) => sum + e.hours, 0);
-  const lateCount = entries.filter((e) => e.status === 'late').length;
-  const missing = entries.filter((e) => e.status === 'missing').length;
-  const anomalies = lateCount + missing;
+  const weeklyTarget = person?.contractHours != null && person.contractHours > 0
+    ? person.contractHours
+    : null;
+  const dailyTarget = weeklyTarget !== null ? weeklyTarget / 5 : undefined;
+  const summary = summaryQuery.data;
+  const averageWeekly = summary?.avg_weekly_hours ?? 0;
+  const averageDelta = summary?.avg_weekly_hours_delta;
+  const overtime = summary?.overtime_hours;
+  const targetHint = weeklyTarget !== null
+    ? `objectif ${formatDecimal(weeklyTarget)} h / semaine`
+    : 'Aucun objectif contractuel défini';
+  const total = summary?.total_hours ?? 0;
+  const anomalies = (summary?.late_count ?? 0) + (summary?.missing_count ?? 0);
 
+  const exportEntries = () => {
+    const rows = [
+      ['Date', 'Arrivée', 'Retard (min)', 'Départ', 'Heures', 'Mode', 'Statut'],
+      ...entries.map((entry) => [entry.date, entry.arrival ?? '', entry.lateMinutes != null ? String(entry.lateMinutes) : '', entry.departure ?? '',
+        String(entry.hours), entry.mode, entry.status]),
+    ];
+    const csv = rows.map((row) => row.map((value) => `"${value.replaceAll('"', '""')}"`).join(';')).join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `pointages-${selectedId}-${from}-${to}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    sileo.success({ title: 'Export généré', description: 'Les pointages de la période ont été téléchargés.' });
+  };
   return (
     <>
       <PageHeader
         actions={
           <Button
             variant='secondary'
-            onPress={() =>
-              sileo.success({
-                title: 'Export généré',
-                description: 'Votre relevé d’heures a été téléchargé.',
-              })
-            }
+            isDisabled={!selectedId || entriesQuery.isPending || entriesQuery.isError}
+            onPress={exportEntries}
           >
             <ArrowDownToLine />
             Exporter
@@ -95,26 +146,74 @@ export function TimePage() {
       />
 
       <Card>
-        <Card.Content className='flex flex-col gap-4 md:flex-row md:items-end'>
+        <Card.Header className='gap-3'>
+          <Card.Title>Périodes en cours</Card.Title>
+          <div aria-label='Périodes en cours' className='flex flex-wrap gap-2' role='group'>
+            {CURRENT_PERIODS.map(({ id, label }) => (
+              <Button
+                aria-pressed={preset === id}
+                key={id}
+                variant={preset === id ? 'primary' : 'secondary'}
+                onPress={() => {
+                  const period = getPeriodRange(id, today('Europe/Paris'));
+                  if (period) {
+                    setRange(period);
+                    setPreset(id);
+                  }
+                }}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        </Card.Header>
+        <Card.Content className='flex flex-col gap-4 md:flex-row md:flex-wrap md:items-end'>
+          {canPickEmployee ? (
+            <Select
+              className='w-full md:w-64'
+              fullWidth
+              isDisabled={usersLoading || teamsLoading || users.length === 0}
+              value={selectedId ?? null}
+              variant='secondary'
+              onChange={(key) => setPickedId(String(key))}
+            >
+              <Label>Employé</Label>
+              <Select.Trigger>
+                <Select.Value />
+                <Select.Indicator />
+              </Select.Trigger>
+              <Select.Popover>
+                <ListBox>
+                  {users.map((u) => (
+                    <ListBox.Item id={u.id} key={u.id} textValue={fullName(u)}>
+                      {fullName(u)}
+                      <ListBox.ItemIndicator />
+                    </ListBox.Item>
+                  ))}
+                </ListBox>
+              </Select.Popover>
+            </Select>
+          ) : null}
+
           <Select
             className='w-full md:w-64'
-            fullWidth
-            isDisabled={usersLoading || !canPickEmployee}
-            value={selectedId ?? null}
+            value={CURRENT_PERIODS.some(({ id }) => id === preset) ? null : preset}
+            placeholder='Choisir une autre période'
             variant='secondary'
-            onChange={(key) => setPickedId(String(key))}
+            onChange={(key) => {
+              const next = String(key);
+              setPreset(next);
+              const period = getPeriodRange(next, today('Europe/Paris'));
+              if (period) setRange(period);
+            }}
           >
-            <Label>Employé</Label>
-            <Select.Trigger>
-              <Select.Value />
-              <Select.Indicator />
-            </Select.Trigger>
+            <Label>Autres périodes</Label>
+            <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
             <Select.Popover>
               <ListBox>
-                {users.map((u) => (
-                  <ListBox.Item id={u.id} key={u.id} textValue={fullName(u)}>
-                    {fullName(u)}
-                    <ListBox.ItemIndicator />
+                {PERIOD_PRESETS.map(({ id, label }) => (
+                  <ListBox.Item id={id} key={id} textValue={label}>
+                    {label}<ListBox.ItemIndicator />
                   </ListBox.Item>
                 ))}
               </ListBox>
@@ -122,6 +221,8 @@ export function TimePage() {
           </Select>
 
           <DateRangePicker
+            value={range}
+            onChange={(value) => value && (setRange(value), setPreset('custom'))}
             className='w-full md:w-80'
             endName='to'
             startName='from'
@@ -184,12 +285,19 @@ export function TimePage() {
         </Card.Content>
       </Card>
 
+      {error ? (
+        <p role='alert' className='text-sm text-danger'>
+          {error instanceof ApiError ? error.detail : 'Impossible de charger les pointages.'}
+        </p>
+      ) : null}
+
       <section
         aria-label='Résumé de la période'
+        aria-busy={summaryQuery.isFetching}
         className={dimmed(entriesQuery.isPlaceholderData)}
       >
         <SkeletonSwap
-          isLoading={entriesQuery.isPending}
+          isLoading={summaryQuery.isPending || summaryQuery.isFetching}
           skeleton={
             <div className={statsGridClassName}>
               <StatCardSkeleton />
@@ -201,39 +309,32 @@ export function TimePage() {
         >
           <div className={statsGridClassName}>
             <StatCard
-              badge={<DemoBadge />}
-              hint='sur 8 jours'
+              hint={`du ${from.split('-').reverse().join('/')} au ${to.split('-').reverse().join('/')}`}
               icon={Clock}
               label='Total travaillé'
               tone='accent'
-              value={formatHours(total)}
+              value={summaryQuery.isError ? '—' : formatHours(total)}
             />
             <StatCard
-              badge={<DemoBadge />}
-              delta={4.1}
-              hint='vs objectif'
+              delta={averageDelta}
+              hint={targetHint}
               icon={Calendar}
               label='Moyenne / semaine'
               tone='success'
               unit='h'
-              value={formatDecimal((total / 8) * 5)}
+              value={summaryQuery.isError ? '—' : formatDecimal(averageWeekly)}
+            />
+            <OvertimeCard
+              overtime={overtime}
+              threshold={summary?.overtime_threshold_hours}
+              isError={summaryQuery.isError}
             />
             <StatCard
-              badge={<DemoBadge />}
-              hint={`objectif ${WEEKLY_TARGET_HOURS} h`}
-              icon={Clock}
-              label='Heures sup.'
-              tone='warning'
-              unit='h'
-              value='3,2'
-            />
-            <StatCard
-              badge={<DemoBadge />}
               hint='retards + oublis'
               icon={TriangleExclamation}
               label='Anomalies'
               tone={anomalies > 0 ? 'danger' : 'success'}
-              value={String(anomalies)}
+              value={summaryQuery.isError ? '—' : String(anomalies)}
             />
           </div>
         </SkeletonSwap>
@@ -248,10 +349,9 @@ export function TimePage() {
             <div>
               <div className='flex items-center gap-2'>
                 <Card.Title>Détail des heures</Card.Title>
-                <DemoBadge />
               </div>
               <Card.Description>
-                Présentiel vs télétravail · vue quotidienne ou hebdomadaire
+                Du {from.split('-').reverse().join('/')} au {to.split('-').reverse().join('/')}
               </Card.Description>
             </div>
             <Tabs.ListContainer>
@@ -272,21 +372,24 @@ export function TimePage() {
           <Card.Content>
             <Tabs.Panel className='flex flex-col gap-6' id='daily'>
               <SkeletonSwap
-                isLoading={hoursQuery.isPending}
+                isLoading={hoursQuery.isPending || hoursQuery.isFetching || entriesQuery.isPending}
                 skeleton={<ChartSkeleton grouped height={200} />}
               >
-                <div className={dimmed(hoursQuery.isPlaceholderData)}>
+              <div className={dimmed(hoursQuery.isPlaceholderData)}>
                   <HoursBarChart
                     compareModes
-                    data={hoursQuery.data ?? []}
+                    highlightStatuses
+                    showDates
+                    data={dailyHours}
                     height={200}
-                    target={7}
-                    targetLabel='7 h'
+                    target={dailyTarget}
+                    targetLabel={dailyTarget !== undefined ? `${formatDecimal(dailyTarget)} h` : undefined}
                   />
                 </div>
               </SkeletonSwap>
               <div className={dimmed(entriesQuery.isPlaceholderData)}>
                 <EntriesTable
+                  showLateMinutes
                   entries={entries}
                   isLoading={entriesQuery.isPending}
                 />
@@ -300,6 +403,7 @@ export function TimePage() {
               <WeeklySummaryTable
                 isLoading={weeklyQuery.isPending}
                 rows={weeklyRows}
+                weeklyTarget={weeklyTarget}
               />
             </Tabs.Panel>
           </Card.Content>
@@ -311,10 +415,11 @@ export function TimePage() {
 
 interface WeeklySummaryTableProps {
   rows: readonly WeeklySummaryRow[];
+  weeklyTarget: number | null;
   isLoading: boolean;
 }
 
-function WeeklySummaryTable({ rows, isLoading }: WeeklySummaryTableProps) {
+function WeeklySummaryTable({ rows, isLoading, weeklyTarget }: WeeklySummaryTableProps) {
   const renderTable = (loading: boolean) => (
     <Table>
       <Table.ScrollContainer>
@@ -326,7 +431,9 @@ function WeeklySummaryTable({ rows, isLoading }: WeeklySummaryTableProps) {
             <Table.Column isRowHeader>Semaine</Table.Column>
             <Table.Column>Jours travaillés</Table.Column>
             <Table.Column>Total</Table.Column>
-            <Table.Column>Écart vs {WEEKLY_TARGET_HOURS} h</Table.Column>
+            <Table.Column>
+              {weeklyTarget !== null ? `Écart vs ${formatDecimal(weeklyTarget)} h` : 'Écart vs objectif'}
+            </Table.Column>
           </Table.Header>
           <Table.Body>
             {loading
@@ -350,7 +457,7 @@ function WeeklySummaryTable({ rows, isLoading }: WeeklySummaryTableProps) {
                   </Table.Row>
                 ))
               : rows.map((row) => {
-                  const diff = row.hours - WEEKLY_TARGET_HOURS;
+                  const diff = weeklyTarget !== null ? row.hours - weeklyTarget : null;
                   return (
                     <Table.Row id={row.id} key={row.id}>
                       <Table.Cell>
@@ -366,6 +473,7 @@ function WeeklySummaryTable({ rows, isLoading }: WeeklySummaryTableProps) {
                         </span>
                       </Table.Cell>
                       <Table.Cell>
+                        {diff !== null ? (
                         <Chip
                           color={diff >= 0 ? 'success' : 'warning'}
                           size='sm'
@@ -376,6 +484,7 @@ function WeeklySummaryTable({ rows, isLoading }: WeeklySummaryTableProps) {
                             {formatDecimal(diff)} h
                           </Chip.Label>
                         </Chip>
+                        ) : <span className='text-sm text-muted'>—</span>}
                       </Table.Cell>
                     </Table.Row>
                   );

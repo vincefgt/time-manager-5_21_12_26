@@ -77,16 +77,11 @@ export const navSections: NavSection[] = [
         icon: ChartColumn,
         roles: ['manager', 'admin'],
       },
-    ],
-  },
-  {
-    title: 'Compte',
-    items: [
       {
-        to: appPath('/profile'),
-        label: 'Mon compte',
+        to: appPath('/settings'),
+        label: 'Paramètres',
         icon: Gear,
-        roles: ['employee', 'manager', 'admin'],
+        roles: ['admin'],
       },
     ],
   },
@@ -99,5 +94,6 @@ export const pageTitles: Record<string, string> = {
   [appPath('/users')]: 'Employés',
   [appPath('/teams')]: 'Équipes',
   [appPath('/reports')]: 'Rapports & KPIs',
+  [appPath('/settings')]: 'Paramètres',
   [appPath('/profile')]: 'Mon compte',
 };

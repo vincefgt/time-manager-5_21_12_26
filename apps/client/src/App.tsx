@@ -1,12 +1,16 @@
+import { AccountPage } from '@/features/account/pages/AccountPage';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { RequireAuth } from '@/features/auth/components/RequireAuth';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
+import ForgotPasswordPage from '@/features/auth/pages/ForgotPasswordPage';
 import LoginPage from '@/features/auth/pages/LoginPage';
 import MicrosoftCallbackPage from '@/features/auth/pages/MicrosoftCallbackPage';
+import ResetPasswordPage from '@/features/auth/pages/ResetPasswordPage';
 import { EmployeeDashboardPage } from '@/features/dashboard/pages/EmployeeDashboardPage';
 import { ManagerDashboardPage } from '@/features/dashboard/pages/ManagerDashboardPage';
 import { TimePage } from '@/features/time/pages/TimePage';
 import { AbsencePage } from '@/features/absence/pages/AbsencePage';
+import { SettingsPage } from '@/features/settings/pages/SettingsPage';
 import { TeamsPage } from '@/features/teams/pages/TeamsPage';
 import { isManagerRole } from '@/features/users/lib/names';
 import { UsersPage } from '@/features/users/pages/UsersPage';
@@ -27,6 +31,8 @@ export default function App() {
       <Routes>
         <Route path='/' element={<LoginPage />} />
         <Route path='/auth/callback' element={<MicrosoftCallbackPage />} />
+        <Route path='/forgot-password' element={<ForgotPasswordPage />} />
+        <Route path='/reset-password' element={<ResetPasswordPage />} />
         <Route element={<RequireAuth />}>
           <Route path='/dashboard' element={<AppShell />}>
             <Route index element={<DashboardHome />} />
@@ -38,9 +44,10 @@ export default function App() {
               path='reports'
               element={<PlaceholderPage title='Rapports & KPIs' />}
             />
+            <Route path='settings' element={<SettingsPage />} />
             <Route
               path='profile'
-              element={<PlaceholderPage title='Mon compte' />}
+              element={<AccountPage />}
             />
           </Route>
         </Route>

@@ -7,11 +7,12 @@ import {
   Form,
   Input,
   Label,
-  Link,
   Separator,
   TextField,
 } from '@heroui/react';
+import { Link as RouterLink } from 'react-router-dom';
 import { useLogin } from '@/features/auth/hooks/useLogin';
+import { PasswordExpiredError } from '@/features/auth/api/authApi';
 import { ApiError } from '@/shared/api/client';
 import { Brand } from '@/shared/branding/Brand';
 import { ThemeToggle } from '@/theme/ThemeToggle';
@@ -57,6 +58,7 @@ export default function LoginForm() {
       },
       {
         onError: (error) => {
+          if (error instanceof PasswordExpiredError) return;
           if (error instanceof ApiError && error.status === 401) {
             setFieldErrors({
               email: 'Email ou mot de passe incorrect.',
@@ -132,9 +134,12 @@ export default function LoginForm() {
           >
             <div className='flex items-center justify-between'>
               <Label>Mot de passe</Label>
-              <Link className='text-xs' href='#'>
+              <RouterLink
+                className='text-xs font-medium text-accent underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus'
+                to='/forgot-password'
+              >
                 Mot de passe oublié ?
-              </Link>
+              </RouterLink>
             </div>
             <Input
               autoComplete='current-password'
