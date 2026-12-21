@@ -40,7 +40,7 @@ def _load_allowed_teams(conn, user, team_id, day, *, include_member_teams=False)
     role = user["role"]
     user_id = user["id_user"]
     additional_team_ids = set()
-    if role == "manager" or (include_member_teams and role != "admin"):
+    if role == "manager":
         additional_team_ids = {
             row["id_team"]
             for row in conn.execute(
