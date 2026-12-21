@@ -95,7 +95,10 @@ export function TeamFormModal({
       });
       onOpenChange(false);
     } catch (error) {
-      const duplicateName = error instanceof ApiError && error.status === 409;
+      const duplicateName =
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.detail === 'Ce nom d’équipe existe déjà. Choisissez un autre nom.';
       const message =
         error instanceof ApiError
           ? error.detail
