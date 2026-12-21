@@ -68,12 +68,27 @@ export function TimePage() {
   const canPickEmployee = currentUser ? isManagerRole(currentUser.role) : false;
   const { data: directory = [], isLoading: usersLoading, error: usersError } = useUsers(canPickEmployee);
   const { data: teams = [], isLoading: teamsLoading, error: teamsError } = useTeams(canPickEmployee);
-  const teamMemberIds = new Set(teams.flatMap((team) => team.memberIds));
+  const memberIds = new Set(
+    teams
+      .filter(
+        (team) =>
+          currentUser?.role === 'admin' ||
+          team.managerId === currentUser?.id ||
+          team.managerIds.includes(currentUser?.id ?? ''),
+      )
+      .flatMap((team) => team.memberIds),
+  );
   const users = canPickEmployee
-    ? directory.filter((user) => teamMemberIds.has(user.id))
+    ? directory.filter((user) =>
+        currentUser?.role === 'admin' ||
+        user.id === currentUser?.id ||
+        memberIds.has(user.id),
+      )
     : currentUser ? [currentUser] : [];
   const selectedId = canPickEmployee
-    ? (pickedId && users.some((user) => user.id === pickedId) ? pickedId : users[0]?.id)
+    ? (pickedId && users.some((user) => user.id === pickedId)
+        ? pickedId
+        : currentUser?.id ?? users[0]?.id)
     : currentUser?.id;
   const { entriesQuery, hoursQuery, weeklyQuery, summaryQuery } = useTimePageData(selectedId, from, to);
   const error = entriesQuery.error ?? hoursQuery.error ?? weeklyQuery.error ?? summaryQuery.error

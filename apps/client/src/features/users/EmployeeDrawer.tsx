@@ -9,8 +9,9 @@ import {
 } from '@heroui/react';
 import { useNavigate } from 'react-router-dom';
 import { appPath } from '@/features/widgets/layout/nav';
-import { getTeam } from '@/data/mock';
-import { useTimeEntries, useUserHours } from '@/data/mockQueries';
+import { useTeams } from '@/features/teams/hooks/useTeams';
+import { useDaily } from '@/features/dashboard/hooks/useDaily';
+import { useTimeEntries } from '@/features/time/hooks/useTimeEntries';
 import { fullName } from '@/features/users/lib/names';
 import type { User } from '@/features/users/types';
 import { ChartSkeleton } from '@/shared/charts/ChartSkeleton';
@@ -45,9 +46,26 @@ export function EmployeeDrawer({
   onEdit,
 }: EmployeeDrawerProps) {
   const navigate = useNavigate();
-  const team = getTeam(user?.teamId);
-  const hours = useUserHours(user?.id);
-  const entries = useTimeEntries(user?.id);
+  const { data: teams = [] } = useTeams();
+  const team = teams.find((item) => item.id === user?.teamId);
+  const parisParts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Europe/Paris',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const part = (type: string) =>
+    parisParts.find((item) => item.type === type)!.value;
+  const to = `${part('year')}-${part('month')}-${part('day')}`;
+  const fromDate = new Date(`${to}T00:00:00Z`);
+  fromDate.setUTCDate(fromDate.getUTCDate() - 6);
+  const from = fromDate.toISOString().slice(0, 10);
+  const weekStart = new Date(`${to}T00:00:00Z`);
+  weekStart.setUTCDate(
+    weekStart.getUTCDate() - ((weekStart.getUTCDay() + 6) % 7),
+  );
+  const hours = useDaily(user?.id, weekStart.toISOString().slice(0, 10), to);
+  const entries = useTimeEntries(user?.id, from, to);
   const hoursLoading = hours.isPending || hours.isPlaceholderData;
   const entriesLoading = entries.isPending || entries.isPlaceholderData;
   const weeklyTarget = user?.contractHours ?? 35;

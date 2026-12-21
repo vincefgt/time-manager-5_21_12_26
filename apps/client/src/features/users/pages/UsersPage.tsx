@@ -33,8 +33,8 @@ export function UsersPage() {
 
   const { data: currentUser, isPending: currentUserLoading } = useCurrentUser();
   const canManage = currentUser ? isManagerRole(currentUser.role) : false;
-  const { data: directory = [], isPending: usersLoading } = useUsers(canManage);
-  const { data: teams = [], isPending: teamsLoading } = useTeams(canManage);
+  const { data: directory = [], isLoading: usersLoading } = useUsers(canManage);
+  const { data: teams = [], isLoading: teamsLoading } = useTeams(canManage);
   const memberIds = new Set(teams.flatMap((team) => team.memberIds));
   const users = currentUser?.role === 'admin'
     ? directory
