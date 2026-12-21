@@ -99,6 +99,14 @@ def archive(team_id: int, archived_at: date) -> bool:
     with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
+                """SELECT id_team FROM public.team
+                   WHERE id_team=%s AND archived_at IS NULL
+                   FOR UPDATE""",
+                (team_id,),
+            )
+            if cursor.fetchone() is None:
+                return False
+            cursor.execute(
                 """UPDATE public.team_allocation
                    SET end_at=%s
                    WHERE id_team=%s AND start_at<=%s
